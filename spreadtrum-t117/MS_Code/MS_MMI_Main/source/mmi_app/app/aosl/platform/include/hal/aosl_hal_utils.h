@@ -15,10 +15,14 @@
 extern "C" {
 #endif
 
+/* Call from a task before RTC startup. Device lookup is optional and attempted
+ * at most once per boot. UUID generation itself never waits for NV or RPC. */
+void aosl_hal_uuid_prepare(void);
+
 /**
- * @brief get device unique ID, generates at least 32 random characters
- * @param [out] buf buffer to store unique ID string
- * @param [in] buf_sz size of buffer, should > 1
+ * @brief Generate a 32-character hexadecimal session ID.
+ * @param [out] buf buffer to store the session ID
+ * @param [in] buf_sz at least 33 bytes including the terminating NUL
  * @return 0 on success, < 0 on error
  */
 int aosl_hal_get_uuid (char buf [], int buf_sz);

@@ -145,7 +145,7 @@ typedef struct {
  * @brief initialize a static mutex
  * Note: This function does not guarantee thread safety.
  * The caller must ensure no concurrent calls occur.
- * 
+ *
  * @param [in] mutex pointer to static mutex
  * @return 0 on success, < 0 on error
  */
@@ -155,7 +155,7 @@ int aosl_hal_static_mutex_init(aosl_static_mutex_t *mutex);
  * @brief finalize a static mutex
  * Release resources associated with a static mutex.
  * Must be called before the memory holding the static mutex is freed.
- * 
+ *
  * @param [in] mutex pointer to static mutex
  */
 void aosl_hal_static_mutex_fini(aosl_static_mutex_t *mutex);

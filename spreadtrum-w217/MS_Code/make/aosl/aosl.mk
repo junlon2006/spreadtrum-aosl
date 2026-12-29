@@ -12,6 +12,13 @@
 #
 MCFLAG_OPT += --c99 -D__ARMEL__ -DCONFIG_AOSL_IPV6
 
+# Set AOSL_W217_ASYNC_SOCKET=0 to use the SCI select backend.
+# Set only AOSL_W217_DIRECT_WAKE=0 to keep UDP kicks with async sockets.
+AOSL_W217_ASYNC_SOCKET ?= 1
+AOSL_W217_DIRECT_WAKE ?= $(AOSL_W217_ASYNC_SOCKET)
+MCFLAG_OPT += -DAOSL_W217_ASYNC_SOCKET=$(AOSL_W217_ASYNC_SOCKET) \
+              -DAOSL_W217_DIRECT_WAKE=$(AOSL_W217_DIRECT_WAKE)
+
 MINCPATH += \
     . \
     DAPS/export/inc/tcpip6 \

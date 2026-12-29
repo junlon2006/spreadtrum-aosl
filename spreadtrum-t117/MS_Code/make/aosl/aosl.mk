@@ -11,6 +11,13 @@
 #
 MCFLAG_OPT += --c99 -D__ARMEL__ -DCONFIG_AOSL_IPV6
 
+# Restore sci_sock_select with AOSL_T117_ASYNC_SOCKET=0. Set only
+# AOSL_T117_DIRECT_WAKE=0 for async sockets with UDP loopback kicks.
+AOSL_T117_ASYNC_SOCKET ?= 1
+AOSL_T117_DIRECT_WAKE ?= $(AOSL_T117_ASYNC_SOCKET)
+MCFLAG_OPT += -DAOSL_T117_ASYNC_SOCKET=$(AOSL_T117_ASYNC_SOCKET) \
+              -DAOSL_T117_DIRECT_WAKE=$(AOSL_T117_DIRECT_WAKE)
+
 MINCPATH += \
     . \
     DAPS/export/inc/tcpip6 \
@@ -19,7 +26,7 @@ MINCPATH += \
     MS_MMI_Main/source/mmi_app/app/aosl/include/kernel \
     MS_MMI_Main/source/mmi_app/app/aosl/platform/include \
     MS_MMI_Main/source/mmi_app/app/aosl/platform/include/hal \
-    MS_MMI_Main/source/mmi_app/app/aosl/platform/src/spreadtrum-w117/config
+    MS_MMI_Main/source/mmi_app/app/aosl/platform/src/spreadtrum-t117/config
 
 #
 # AOSL core - kernel

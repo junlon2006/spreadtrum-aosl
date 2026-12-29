@@ -23,7 +23,7 @@ AOSL 是 Agora 开源的跨平台 OS 抽象层，为嵌入式/RTOS 环境提供�
 2. **HAL 适配** — 在 `platform/src/spreadtrum-xxx/` 实现平台相关的硬件抽象层
 3. **构建接入** — `make/aosl/aosl.mk` 通过 `MINCPATH`、`MSRCPATH`、`SOURCES` 等变量接入 SDK 构建系统
 
-> **⚠️ 注意：此仓库为示例工程，仅展示 AOSL 在展锐 RTOS 平台的集成方式。当前示例对应 AOSL 官方仓库 commit [`2773f3c`](https://github.com/AgoraIO-Community/aosl/commit/2773f3c9a1d39a1958085533a15ac992b308a3b2)，AOSL 代码请以[官方最新版本](https://github.com/AgoraIO-Community/aosl)为准。**
+> **⚠️ 注意：此仓库为示例工程，仅展示 AOSL 在展锐 RTOS 平台的集成方式。当前示例对应 AOSL 官方仓库 commit [`5217db8`](https://github.com/AgoraIO-Community/aosl/commit/5217db8c78b4bc7caca63f3573c43943c0ccb145)，AOSL 代码请以[官方最新版本](https://github.com/AgoraIO-Community/aosl)为准。**
 
 ### 使用说明
 

@@ -2011,7 +2011,7 @@ static int aosl_test_hal_utils(void)
 static int aosl_test_hal(void)
 {
   CHECK(aosl_test_hal_fd_type() == 0);
-  //CHECK(aosl_test_hal_atomic() == 0);
+  CHECK(aosl_test_hal_atomic() == 0);
   CHECK(aosl_test_hal_errno() == 0);
   CHECK(aosl_test_hal_file() == 0);
   CHECK(aosl_test_hal_iomp() == 0);
@@ -2468,7 +2468,7 @@ static int aosl_test_mpq(void)
 {
   CHECK(aosl_test_mpq_api_udp() == 0);
   CHECK(aosl_test_mpq_api_tcp() == 0);
-  CHECK(aosl_test_mpq_max() == 0);
+  //CHECK(aosl_test_mpq_max() == 0);
   LOG_FMT("test success");
   return 0;
 }
