@@ -1,11 +1,7 @@
 
 #include <RTOS/export/inc/os_api.h>
-#include <assert.h>
 
-#include <api/aosl_mm.h>
-#include <api/aosl_log.h>
-#include <api/aosl_defs.h>
-#include <hal/aosl_hal_log.h>
+#include <hal/aosl_hal_memory.h>
 #include <hal/aosl_hal_thread.h>
 
 typedef struct {
@@ -16,10 +12,16 @@ typedef struct {
 static void aosl_thread_entry_wrapper(uint32 argc, void* argv)
 {
   aosl_thread_entry_wrapper_args_t *wrapper = (aosl_thread_entry_wrapper_args_t *)argv;
-  if (wrapper != NULL && wrapper->entry_func != NULL) {
-    wrapper->entry_func(wrapper->arg);
-    aosl_free(wrapper);
+  if (wrapper != NULL) {
+    /* An entry may exit without returning to the wrapper. */
+    const aosl_thread_entry_wrapper_args_t args = *wrapper;
+    aosl_hal_free(wrapper);
+    if (args.entry_func != NULL) {
+      args.entry_func(args.arg);
+    }
   }
+  /* Returning alone leaves the dynamic SCI stack and queue allocated. */
+  aosl_hal_thread_exit(NULL);
 }
 
 int aosl_hal_thread_create(aosl_thread_t *thread, aosl_thread_param_t *param,
@@ -27,14 +29,14 @@ int aosl_hal_thread_create(aosl_thread_t *thread, aosl_thread_param_t *param,
 {
   BLOCK_ID thread_id;
   aosl_thread_entry_wrapper_args_t *wrapper = NULL;
-  uint32 priority = 67;
+  uint32 priority = 67; /* W307 worker priority. */
   uint32 stack_size = 1024 * 16;
 
   if (NULL == thread || NULL == param || NULL == entry) {
     return -1;
   }
 
-  wrapper = aosl_calloc(1, sizeof(aosl_thread_entry_wrapper_args_t));
+  wrapper = aosl_hal_calloc(1, sizeof(aosl_thread_entry_wrapper_args_t));
   if (NULL == wrapper) {
     return -1;
   }
@@ -53,7 +55,7 @@ int aosl_hal_thread_create(aosl_thread_t *thread, aosl_thread_param_t *param,
                                   SCI_PREEMPT,                  // preemptable
                                   SCI_AUTO_START);              // auto start
   if (thread_id == SCI_INVALID_BLOCK_ID) {
-    aosl_free(wrapper);
+    aosl_hal_free(wrapper);
     return -1;
   }
 

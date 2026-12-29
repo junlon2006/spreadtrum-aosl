@@ -3,7 +3,10 @@
 # aosl/aosl.mk
 #
 
-MCFLAG_OPT += -std=gnu99 -DCONFIG_AOSL_IPV6
+# Set AOSL_W307_ASYNC_SOCKET=0 to restore sci_sock_select.
+# Both backends keep AOSL's UDP loopback wakeup.
+AOSL_W307_ASYNC_SOCKET ?= 1
+MCFLAG_OPT += -std=gnu99 -DCONFIG_AOSL_IPV6 -DAOSL_W307_ASYNC_SOCKET=$(AOSL_W307_ASYNC_SOCKET)
 
 MINCPATH += \
     . \

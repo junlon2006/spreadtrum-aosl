@@ -15,11 +15,15 @@
 extern "C" {
 #endif
 
+/* Write preformatted text verbatim. Returns bytes submitted to the trace
+ * macro or -1 on error. The BSP can independently filter trace records. */
+int aosl_spreadtrum_log_write(const char *text);
+
 /**
  * @brief print formatted output
  * @param format format string
  * @param args variable arguments list
- * @return number of characters printed, or -1 on error
+ * @return bytes submitted to the trace macro, or -1 on error
  */
 int aosl_hal_printf(const char *format, va_list args);
 

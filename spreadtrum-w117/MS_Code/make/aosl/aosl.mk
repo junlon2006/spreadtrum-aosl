@@ -11,6 +11,13 @@
 #
 MCFLAG_OPT += --c99 -D__ARMEL__ -DCONFIG_AOSL_IPV6
 
+# Restore sci_sock_select with AOSL_W117_ASYNC_SOCKET=0. Set only
+# AOSL_W117_DIRECT_WAKE=0 for async sockets with UDP loopback kicks.
+AOSL_W117_ASYNC_SOCKET ?= 1
+AOSL_W117_DIRECT_WAKE ?= $(AOSL_W117_ASYNC_SOCKET)
+MCFLAG_OPT += -DAOSL_W117_ASYNC_SOCKET=$(AOSL_W117_ASYNC_SOCKET) \
+              -DAOSL_W117_DIRECT_WAKE=$(AOSL_W117_DIRECT_WAKE)
+
 MINCPATH += \
     . \
     DAPS/export/inc/tcpip6 \

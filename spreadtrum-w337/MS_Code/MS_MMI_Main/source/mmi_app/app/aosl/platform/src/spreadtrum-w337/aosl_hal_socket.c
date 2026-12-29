@@ -2,19 +2,60 @@
 #include <DAPS/export/inc/tcpip6/socket_api.h>
 #include <DAPS/export/inc/IN_Message.h>
 #include <RTOS/export/inc/os_api.h>
+#include <RTOS/export/inc/sci_api.h>
+#include <string.h>
 
 #include <hal/aosl_hal_errno.h>
 #include <hal/aosl_hal_socket.h>
-#include <api/aosl_route.h>
-#include <api/aosl_log.h>
+#include <hal/aosl_hal_atomic.h>
+#include <hal/aosl_spreadtrum_net.h>
 
-/* ------------------------------------------------------------------ */
-/*  Helper: get spreadtrum network ID                                 */
-/* ------------------------------------------------------------------ */
-static int get_spreadtrun_net_id(void)
+static intptr_t s_rtc_net_id = TCPIP_NETID_DEFAULT;
+static uint32 s_dns_family = AF_UNSPEC;
+static intptr_t s_dns_generation;
+
+/* Also safe in a network callback that already holds the SCI IRQ guard.
+ * The bearer may change before a queued net_id update is processed. */
+void aosl_spreadtrum_invalidate_dns(void)
 {
-  extern uint32_t agora_spreadtrun_net_id;
-  return agora_spreadtrun_net_id;
+  aosl_hal_atomic_inc(&s_dns_generation);
+}
+
+void aosl_spreadtrum_set_dns_family(int ipv6_only, int domain_limit)
+{
+  uint32 family = ipv6_only ? AF_INET6 : (domain_limit ? AF_INET : AF_UNSPEC);
+  SCI_DisableIRQ();
+  if (family != s_dns_family) {
+    s_dns_family = family;
+    aosl_spreadtrum_invalidate_dns();
+  }
+  SCI_RestoreIRQ();
+}
+
+void aosl_spreadtrum_set_net_id(uint32_t net_id)
+{
+  /* A reactivated PDP can reuse the previous ID. */
+  SCI_DisableIRQ();
+  aosl_hal_atomic_set(&s_rtc_net_id, (intptr_t)net_id);
+  aosl_spreadtrum_invalidate_dns();
+  SCI_RestoreIRQ();
+}
+
+static uint32_t get_spreadtrum_net_id(void)
+{
+  return (uint32_t)aosl_hal_atomic_read(&s_rtc_net_id);
+}
+
+/* Snapshot the route and generation together. Never wait for DNS with IRQs masked. */
+static intptr_t dns_snapshot(TCPIP_NETID_T *netid, uint32 *family)
+{
+  intptr_t generation;
+  SCI_DisableIRQ();
+  *netid = (TCPIP_NETID_T)get_spreadtrum_net_id();
+  *family = s_dns_family;
+  generation = aosl_hal_atomic_read(&s_dns_generation);
+  SCI_RestoreIRQ();
+  return generation;
 }
 
 /* ------------------------------------------------------------------ */
@@ -25,7 +66,7 @@ static inline int conv_domain_to_sci(enum aosl_socket_domain domain)
   switch (domain) {
     case AOSL_AF_UNSPEC: return AF_UNSPEC;
     case AOSL_AF_INET:   return AF_INET;
-    case AOSL_AF_INET6:  return AF_INET6;    /* Spreadtrum: 3 */
+    case AOSL_AF_INET6:  return AF_INET6;
     default:             return AF_UNSPEC;
   }
 }
@@ -117,7 +158,7 @@ static inline int sci_addr_size(uint16_t sa_family)
 {
   switch (sa_family) {
     case AOSL_AF_INET6:
-      return sizeof(struct sci_sockaddrext);
+      return sizeof(struct sci_sockaddr6);
     default:
       return sizeof(struct sci_sockaddr);   /* covers IPv4 */
   }
@@ -132,7 +173,8 @@ aosl_fd_t aosl_hal_sk_socket(enum aosl_socket_domain domain,
 {
   int sci_domain = conv_domain_to_sci(domain);
   int sci_type   = conv_type_to_sci(type);
-  int fd = sci_sock_socket(sci_domain, sci_type, 0, get_spreadtrun_net_id());
+  int fd = sci_sock_socket(sci_domain, sci_type, conv_proto_to_sci(protocol),
+                           get_spreadtrum_net_id());
   return (aosl_fd_t)fd;
 }
 
@@ -292,59 +334,54 @@ int aosl_hal_sk_set_dscp(aosl_fd_t sockfd, enum aosl_socket_domain domain,
   return 0;
 }
 
+extern ASYNC_GETHOSTBYNAME_CNF_SIG_T *aosl_w307_resolve(const char *name, uint32 family,
+                                                        TCPIP_NETID_T netid);
+
 int aosl_hal_gethostbyname(const char *hostname, aosl_sockaddr_t *addrs, int addr_count)
 {
-  struct sci_hostent *hostent;
+  ASYNC_GETHOSTBYNAME_CNF_SIG_T *cnf;
+  TCPIP_NETID_T netid;
+  uint32 family;
+  intptr_t generation;
   int count = 0;
   int i;
-  ASYNC_GETHOSTBYNAME_CNF_SIG_T* dns_sig_ptr;
 
-  if (NULL == hostname || NULL == addrs || addr_count <= 0) {
-    return count;
+  /* The W307 asynchronous resolver copies at most 127 bytes of the name. */
+  if (!hostname || !*hostname || strlen(hostname) >= 128 || !addrs || addr_count <= 0) {
+    return -1;
   }
 
-  sci_async_gethostbyname_ext((char *)hostname, SCI_IdentifyThread(), 5000, AF_UNSPEC, get_spreadtrun_net_id());
-  dns_sig_ptr = (ASYNC_GETHOSTBYNAME_CNF_SIG_T *)SCI_GetSignal(SCI_IdentifyThread());
-  if (dns_sig_ptr->SignalCode != SOCKET_ASYNC_GETHOSTBYNAME_CNF) {
-    return count;
+  generation = dns_snapshot(&netid, &family);
+  cnf = aosl_w307_resolve(hostname, family, netid);
+  if (!cnf) {
+    return 0;
   }
-
-  hostent = &dns_sig_ptr->hostent;
-  if (NULL == hostent) {
-    return count;
-  }
-
-  /*
-   * Spreadtrum sci_hostent stores IPv4/v6 addresses in separate arrays
-   * with explicit counts (h_cntv4 / h_cntv6).  Iterate each array by
-   * count rather than by null-termination (which may overrun).
-   */
-
-  /* IPv4: h_addr_list[i], i = 0 .. h_cntv4-1 */
-  for (i = 0; i < hostent->h_cntv4 && count < addr_count; i++) {
-    if (hostent->h_addr_list == NULL || hostent->h_addr_list[i] == NULL) {
-      break;
+  if (cnf->error_code == 0 && generation == aosl_hal_atomic_read(&s_dns_generation)) {
+    /* W307 provides two counted lists, not a null-terminated list shared
+     * between families. Copy before releasing the owning signal. */
+    const struct sci_hostent *host = &cnf->hostent;
+    if (family != AF_INET6 && host->h_addr_list) {
+      for (i = 0; i < host->h_cntv4 && count < addr_count; ++i) {
+        if (host->h_addr_list[i]) {
+          aosl_sockaddr_t *addr = &addrs[count++];
+          memset(addr, 0, sizeof(*addr));
+          addr->sa_family = AOSL_AF_INET;
+          memcpy(&addr->sin_addr, host->h_addr_list[i], 4);
+        }
+      }
     }
-    aosl_sockaddr_t *addr = &addrs[count];
-    addr->sa_family = AOSL_AF_INET;
-    addr->sa_port = 0;
-    addr->sin_addr = *(uint32_t *)hostent->h_addr_list[i];
-    count++;
-  }
-
-  /* IPv6: h_addr6_list[i], i = 0 .. h_cntv6-1 */
-  for (i = 0; i < hostent->h_cntv6 && count < addr_count; i++) {
-    if (hostent->h_addr6_list == NULL || hostent->h_addr6_list[i] == NULL) {
-      break;
+    if (family != AF_INET && host->h_addr6_list) {
+      for (i = 0; i < host->h_cntv6 && count < addr_count; ++i) {
+        if (host->h_addr6_list[i]) {
+          aosl_sockaddr_t *addr = &addrs[count++];
+          memset(addr, 0, sizeof(*addr));
+          addr->sa_family = AOSL_AF_INET6;
+          memcpy(&addr->sin6_addr, host->h_addr6_list[i], 16);
+        }
+      }
     }
-    aosl_sockaddr_t *addr = &addrs[count];
-    addr->sa_family = AOSL_AF_INET6;
-    addr->sa_port = 0;
-    addr->sin6_flowinfo = 0;
-    addr->sin6_scope_id = 0;
-    memcpy(&addr->sin6_addr, hostent->h_addr6_list[i], 16);
-    count++;
   }
-
-  return count;
+  SCI_FREE_SIGNAL(cnf);
+  /* A switch during address copying or signal release also invalidates the result. */
+  return generation == aosl_hal_atomic_read(&s_dns_generation) ? count : 0;
 }

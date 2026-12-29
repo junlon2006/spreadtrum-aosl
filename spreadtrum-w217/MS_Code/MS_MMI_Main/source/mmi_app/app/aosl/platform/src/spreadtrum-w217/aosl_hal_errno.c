@@ -12,5 +12,11 @@ int aosl_hal_errno_convert(int errnum)
     return AOSL_HAL_RET_EAGAIN;
   }
 
+  if (errnum == EINPROGRESS || errnum == EALREADY) {
+    return AOSL_HAL_RET_EINPROGRESS;
+  }
+  if (errnum == EINTR) {
+    return AOSL_HAL_RET_EINTR;
+  }
   return AOSL_HAL_RET_FAILURE;
 }
